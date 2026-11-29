@@ -18,7 +18,7 @@
 // ==========================================================================
 
 const F2_META = {
-    lastUpdated: "2026-11-28 20:10 UTC (FIA)",
+    lastUpdated: "2026-11-29 07:34 UTC (FIA)",
     source: "fiaformula2.com"
 };
 
@@ -80,16 +80,16 @@ const F2_DRIVERS = [
 
 // Класиране на отборите
 const F2_TEAMS = [
-    { pos: 1,  teamId: "campos",         points: 344 },
-    { pos: 4,  teamId: "mp_motorsport",  points: 205 },
-    { pos: 2,  teamId: "rodin",          points: 311 },
-    { pos: 3,  teamId: "invicta",        points: 305 },
+    { pos: 1,  teamId: "campos",         points: 333 },
+    { pos: 4,  teamId: "mp_motorsport",  points: 200 },
+    { pos: 3,  teamId: "rodin",          points: 296 },
+    { pos: 2,  teamId: "invicta",        points: 297 },
     { pos: 5,  teamId: "dams",           points: 173 },
     { pos: 6,  teamId: "art",            points: 161 },
     { pos: 7,  teamId: "trident",        points: 128 },
     { pos: 8,  teamId: "hitech",         points: 96 },
     { pos: 10,  teamId: "prema",          points: 51 },
-    { pos: 9, teamId: "van_amersfoort", points: 60 },
+    { pos: 9, teamId: "van_amersfoort", points: 59 },
     { pos: 11, teamId: "aix",            points: 38 }
 ].map(t => ({ ...t, name: F2_TEAM_NAMES[t.teamId] }));
 
