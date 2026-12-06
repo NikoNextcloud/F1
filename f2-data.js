@@ -18,7 +18,7 @@
 // ==========================================================================
 
 const F2_META = {
-    lastUpdated: "2026-12-05 20:35 UTC (FIA)",
+    lastUpdated: "2026-12-06 20:36 UTC (FIA)",
     source: "fiaformula2.com"
 };
 
@@ -57,39 +57,39 @@ const F2_DRIVERS = [
     { pos: 4,  name: "Gabriele Minì",             nationality: "Italian",    teamId: "mp_motorsport",  number: 9,  points: 183 },
     { pos: 2,  name: "Nikola Tsolov",              nationality: "Bulgarian",  teamId: "campos",         number: 6,  points: 220 },
     { pos: 3,  name: "Rafael Câmara",              nationality: "Brazilian",  teamId: "invicta",        number: 1,  points: 207 },
-    { pos: 1,  name: "Alexander Dunne",            nationality: "Irish",      teamId: "rodin",          number: 15, points: 223 },
-    { pos: 5,  name: "Noel León",                  nationality: "Mexican",    teamId: "campos",         number: 5,  points: 160 },
-    { pos: 6,  name: "Dino Beganovic",             nationality: "Swedish",    teamId: "dams",           number: 7,  points: 147 },
+    { pos: 1,  name: "Alexander Dunne",            nationality: "Irish",      teamId: "rodin",          number: 15, points: 237 },
+    { pos: 5,  name: "Noel León",                  nationality: "Mexican",    teamId: "campos",         number: 5,  points: 166 },
+    { pos: 6,  name: "Dino Beganovic",             nationality: "Swedish",    teamId: "dams",           number: 7,  points: 159 },
     { pos: 7,  name: "Martinius Stenshorne",       nationality: "Norwegian",  teamId: "rodin",          number: 14, points: 118 },
-    { pos: 9,  name: "Laurens van Hoepen",         nationality: "Dutch",      teamId: "trident",        number: 24, points: 96 },
+    { pos: 9,  name: "Laurens van Hoepen",         nationality: "Dutch",      teamId: "trident",        number: 24, points: 104 },
     { pos: 10,  name: "Kush Maini",                 nationality: "Indian",     teamId: "art",            number: 16, points: 94 },
-    { pos: 11, name: "Ritomo Miyata",              nationality: "Japanese",   teamId: "hitech",         number: 3,  points: 82 },
-    { pos: 17, name: "Sebastián Montoya",          nationality: "Colombian",  teamId: "prema",          number: 11, points: 31 },
+    { pos: 11, name: "Ritomo Miyata",              nationality: "Japanese",   teamId: "hitech",         number: 3,  points: 85 },
+    { pos: 17, name: "Sebastián Montoya",          nationality: "Colombian",  teamId: "prema",          number: 11, points: 33 },
     { pos: 13, name: "Oliver Goethe",              nationality: "German",     teamId: "mp_motorsport",  number: 10, points: 56 },
     { pos: 8, name: "Joshua Dürksen",             nationality: "Paraguayan", teamId: "invicta",        number: 2,  points: 105 },
-    { pos: 12, name: "Tasanapol Inthraphuvasak",   nationality: "Thai",       teamId: "art",            number: 17, points: 71 },
+    { pos: 12, name: "Tasanapol Inthraphuvasak",   nationality: "Thai",       teamId: "art",            number: 17, points: 75 },
     { pos: 19, name: "Colton Herta",               nationality: "American",   teamId: "hitech",         number: 4,  points: 26 },
-    { pos: 15, name: "John Bennett",               nationality: "British",    teamId: "trident",        number: 25, points: 38 },
+    { pos: 14, name: "John Bennett",               nationality: "British",    teamId: "trident",        number: 25, points: 48 },
     { pos: 16, name: "Roman Bilinski",             nationality: "Polish",     teamId: "dams",           number: 8,  points: 36 },
-    { pos: 21, name: "Nico Varrone",               nationality: "Argentine",  teamId: "van_amersfoort", number: 22, points: 15 },
+    { pos: 22, name: "Nico Varrone",               nationality: "Argentine",  teamId: "van_amersfoort", number: 22, points: 15 },
     { pos: 18, name: "Emerson Fittipaldi",         nationality: "Brazilian",  teamId: "aix",            number: 20, points: 28 },
-    { pos: 22, name: "Cian Shields",                nationality: "British",   teamId: "aix",            number: 21, points: 10 },
-    { pos: 20, name: "Mari Boya",                  nationality: "Spanish",    teamId: "prema",          number: 12, points: 21 },
-    { pos: 14, name: "Rafael Villagómez",          nationality: "Mexican",    teamId: "van_amersfoort", number: 23, points: 43 }
+    { pos: 23, name: "Cian Shields",                nationality: "British",   teamId: "aix",            number: 21, points: 10 },
+    { pos: 21, name: "Mari Boya",                  nationality: "Spanish",    teamId: "prema",          number: 12, points: 21 },
+    { pos: 15, name: "Rafael Villagómez",          nationality: "Mexican",    teamId: "van_amersfoort", number: 23, points: 43 }
 ].map(d => ({ ...d, team: F2_TEAM_NAMES[d.teamId] }));
 
 // Класиране на отборите
 const F2_TEAMS = [
-    { pos: 1,  teamId: "campos",         points: 380 },
+    { pos: 1,  teamId: "campos",         points: 386 },
     { pos: 4,  teamId: "mp_motorsport",  points: 239 },
-    { pos: 2,  teamId: "rodin",          points: 341 },
-    { pos: 3,  teamId: "invicta",        points: 314 },
-    { pos: 5,  teamId: "dams",           points: 184 },
-    { pos: 6,  teamId: "art",            points: 165 },
-    { pos: 7,  teamId: "trident",        points: 134 },
-    { pos: 8,  teamId: "hitech",         points: 108 },
+    { pos: 2,  teamId: "rodin",          points: 355 },
+    { pos: 3,  teamId: "invicta",        points: 318 },
+    { pos: 5,  teamId: "dams",           points: 198 },
+    { pos: 6,  teamId: "art",            points: 169 },
+    { pos: 7,  teamId: "trident",        points: 152 },
+    { pos: 8,  teamId: "hitech",         points: 111 },
     { pos: 10,  teamId: "prema",          points: 51 },
-    { pos: 9, teamId: "van_amersfoort", points: 62 },
+    { pos: 9, teamId: "van_amersfoort", points: 81 },
     { pos: 11, teamId: "aix",            points: 38 }
 ].map(t => ({ ...t, name: F2_TEAM_NAMES[t.teamId] }));
 
