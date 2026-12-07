@@ -1,101 +1,108 @@
 #!/usr/bin/env python3
-"""Refresh F2 driver and team points from FIA's public 2026 standings."""
+"""Refresh the current F2 standings using the year-specific FIA tables."""
+import json
 import re
 import sys
 import unicodedata
 from datetime import datetime, timezone
-from io import StringIO
-
-import pandas as pd
+from pathlib import Path
 from urllib.request import Request, urlopen
 
-REPO_FILE = "f2-data.js"
-BASE = "https://www.fiaformula2.com/en/standings/2026"
+from lxml import html
+
+BASE = "https://www.fiaformula2.com/en/standings"
 
 
-def norm(value):
-    value = unicodedata.normalize("NFKD", str(value))
-    value = "".join(c for c in value if not unicodedata.combining(c))
-    return re.sub(r"[^a-z0-9]+", " ", value.lower()).strip()
+def normalized(name):
+    value = unicodedata.normalize("NFKD", name).lower().replace("ø", "o")
+    return re.sub(r"[^a-z0-9]+", " ", "".join(c for c in value if not unicodedata.combining(c))).strip()
 
 
-def read_table(url, kind):
-    with urlopen(Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=30) as response:
-        html = response.read().decode("utf-8")
-    tables = pd.read_html(StringIO(html))
-    for table in tables:
-        cols = {norm(c[-1] if isinstance(c, tuple) else c): c for c in table.columns}
-        name_col = next((c for n, c in cols.items() if n in ({"driver", "drivers"} if kind == "driver" else {"team", "teams"})), None)
-        points_col = next((c for n, c in cols.items() if "point" in n or n in {"pts", "pts."}), None)
-        if name_col is None or points_col is None:
-            continue
-        rows = []
-        for _, row in table.iterrows():
-            name = re.sub(r"^\s*\d+\s*", "", str(row[name_col])).strip()
-            points = pd.to_numeric(row[points_col], errors="coerce")
-            if name and name.lower() != "nan" and pd.notna(points):
-                rows.append((name, int(points)))
-        if rows:
-            return rows
-    raise RuntimeError(f"Could not find FIA {kind} standings table at {url}")
+def short_name(name):
+    first, _, surname = name.partition(" ")
+    return normalized(f"{first[0]} {surname}")
 
 
-def replace_points(text, kind, rows):
-    if kind == "driver":
-        # Match FIA abbreviated names to the full names already used by the UI.
-        entries = re.findall(r'\{ pos: (\d+),\s*name: "([^"]+)"[^\n]*?points: (\d+) \}', text)
-        source = {norm(name).split()[-1]: (pos, points) for pos, (name, points) in enumerate(rows, 1)}
-        updated = 0
-        for _, name, _ in entries:
-            key = norm(name).split()[-1]
-            match = source.get(key)
-            if not match:
-                raise RuntimeError(f"FIA standings do not include existing driver: {name}")
-            pos, points = match
-            pattern = re.compile(r'(\{ pos: )\d+(,\s*name: "' + re.escape(name) + r'"[^\n]*?points: )\d+( \})')
-            text, count = pattern.subn(lambda m: m.group(1) + str(pos) + m.group(2) + str(points) + m.group(3), text, count=1)
-            updated += count
-        if updated != len(entries):
-            raise RuntimeError("Not all F2 driver rows were refreshed")
-    else:
-        team_rows = {norm(name): (pos, points) for pos, (name, points) in enumerate(rows, 1)}
-        entries = re.findall(r'\{ pos: (\d+),\s*teamId: "([^"]+)",\s*points: (\d+) \}', text)
-        names = re.search(r'const F2_TEAM_NAMES = \{(.*?)\};', text, re.S)
-        if not names:
-            raise RuntimeError("F2 team names were not found")
-        mapping = dict(re.findall(r'([a-z_]+): "([^"]+)"', names.group(1)))
-        updated = 0
-        for _, team_id, _ in entries:
-            name = mapping.get(team_id)
-            match = team_rows.get(norm(name or ""))
-            if not match:
-                raise RuntimeError(f"FIA standings do not include existing team: {name}")
-            pos, points = match
-            pattern = re.compile(r'(\{ pos: )\d+(,\s*teamId: "' + re.escape(team_id) + r'",\s*points: )\d+( \})')
-            text, count = pattern.subn(lambda m: m.group(1) + str(pos) + m.group(2) + str(points) + m.group(3), text, count=1)
-            updated += count
-        if updated != len(entries):
-            raise RuntimeError("Not all F2 team rows were refreshed")
-    return text
+def read_table(season, kind, roster):
+    url = f"{BASE}/{season}/{kind}"
+    request = Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urlopen(request, timeout=30) as response:
+        if response.url.rstrip("/") != url:
+            raise RuntimeError(f"Unexpected standings URL: {response.url}")
+        document = html.fromstring(response.read())
+
+    singular = kind.removesuffix("s")
+    tables = [
+        table for table in document.xpath("//table")
+        if singular in [normalized(th.text_content()) for th in table.xpath("./thead/tr/th")]
+        and "points" in [normalized(th.text_content()) for th in table.xpath("./thead/tr/th")]
+    ]
+    if len(tables) != 1:
+        raise RuntimeError(f"Expected one FIA {kind} standings table")
+    rows = []
+    for row in tables[0].xpath("./tbody/tr[th[2]]"):
+        before, name_cell = row.xpath("./th[1]/span")
+        name = " ".join(name_cell.text_content().split())
+        points = row.xpath("./th[last()]")[0].text_content().strip()
+        match = roster.get(normalized(name), {})
+        if kind == "drivers":
+            rows.append({
+                "pos": int(before.text_content()),
+                "name": match.get("name", name),
+                "teamId": match.get("teamId"),
+                "team": match.get("team"),
+                "points": float(points.replace(",", ".")),
+            })
+        else:
+            rows.append({
+                "pos": int(before.text_content()),
+                "name": match.get("name", name),
+                "teamId": match.get("teamId", normalized(name).replace(" ", "_")),
+                "points": float(points.replace(",", ".")),
+            })
+    if rows and (len({row["pos"] for row in rows}) != len(rows) or min(row["pos"] for row in rows) != 1):
+        raise RuntimeError(f"Unexpected FIA ranking for {kind}")
+    return rows
+
+
+def read_js(path, variable):
+    prefix = f"const {variable} = "
+    content = path.read_text(encoding="utf-8").strip()
+    if not content.startswith(prefix) or not content.endswith(";"):
+        raise ValueError(f"{path} does not contain {variable}")
+    return json.loads(content[len(prefix):-1])
 
 
 def main():
-    path = sys.argv[1]
-    with open(path, encoding="utf-8") as file:
-        text = file.read()
-    original = text
-    drivers = read_table(BASE + "/drivers", "driver")
-    teams = read_table(BASE + "/teams", "team")
-    text = replace_points(text, "driver", drivers)
-    text = replace_points(text, "team", teams)
-    if text == original:
+    season, filename, roster_filename = sys.argv[1:]
+    if season != "2027":
+        raise ValueError("This workflow is configured for the 2027 standings")
+    path = Path(filename)
+    variable = f"F2_STANDINGS_{season}"
+    previous = read_js(path, variable)
+    grid = read_js(Path(roster_filename), f"SEASON_{season}")["f2Teams"]
+    teams = {normalized(team["name"]): team for team in grid}
+    teams["dams"] = teams["dams lucas oil"]
+    drivers = {
+        label: {"name": driver["name"], "teamId": team["teamId"], "team": team["name"]}
+        for team in grid for driver in team["drivers"]
+        for label in (short_name(driver["name"]), normalized(driver["name"]))
+    }
+    ranking = {
+        "drivers": read_table(season, "drivers", drivers),
+        "teams": read_table(season, "teams", teams),
+    }
+    if not ranking["drivers"] or not ranking["teams"]:
+        if previous["drivers"] or previous["teams"]:
+            raise RuntimeError("FIA returned incomplete standings; preserving the last snapshot")
+        print(f"FIA has not published complete {season} standings yet.")
         return
-    timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-    text, count = re.subn(r'lastUpdated: "[^"]+"', f'lastUpdated: "{timestamp} (FIA)"', text, count=1)
-    if count != 1:
-        raise RuntimeError("Could not update F2_META.lastUpdated")
-    with open(path, "w", encoding="utf-8") as file:
-        file.write(text)
+    if all(ranking[key] == previous[key] for key in ranking):
+        return
+    ranking["lastUpdated"] = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(f"const {variable} = " + json.dumps(ranking, ensure_ascii=False, indent=2) + ";\n", encoding="utf-8")
+    temporary.replace(path)
 
 
 if __name__ == "__main__":

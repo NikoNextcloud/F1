@@ -1,21 +1,4 @@
-// ==========================================================================
-// FIA Formula 2 — данни за сезон 2026
-//
-// За разлика от F1 (Jolpica/Ergast API — безплатен, автоматичен), за
-// Формула 2 няма безплатен public API с класирания/резултати в реално
-// време. Затова тези данни се поддържат РЪЧНО и трябва да се обновяват
-// след всеки уикенд (или поне веднъж седмично).
-//
-// Как да обновиш:
-// 1. Отвори https://www.fiaformula2.com/Standings/Driver и .../Standings/Team
-// 2. Обнови точките в F2_DRIVERS / F2_TEAMS по-долу
-// 3. Смени F2_META.lastUpdated
-//
-// Източници при последното обновяване:
-//  - Състав/номера: fiaformula2.com/Teams-and-Drivers
-//  - Календар:      en.wikipedia.org/wiki/2026_Formula_2_Championship
-//  - Класиране:     coffeecornermotorsport.com (официална FIA класация, Кръг 6)
-// ==========================================================================
+// Архив на сезон 2026. Източник за крайното класиране и календара: FIA Formula 2.
 
 const F2_META = {
     lastUpdated: "2026-12-07 08:21 UTC (FIA)",
@@ -76,6 +59,13 @@ const F2_DRIVERS = [
     { pos: 22, name: "Cian Shields",                nationality: "British",   teamId: "aix",            number: 21, points: 10 },
     { pos: 20, name: "Mari Boya",                  nationality: "Spanish",    teamId: "prema",          number: 12, points: 21 },
     { pos: 15, name: "Rafael Villagómez",          nationality: "Mexican",    teamId: "van_amersfoort", number: 23, points: 44 }
+,
+    { pos: 23, name: "Freddie Slater", nationality: "British", points: 7 },
+    { pos: 24, name: "Hiyu Yamakoshi", nationality: "Japanese", points: 2 },
+    { pos: 25, name: "Ugo Ugochukwu", nationality: "American", points: 2 },
+    { pos: 26, name: "Nicola Lacorte", nationality: "Italian", points: 0 },
+    { pos: 27, name: "Tuukka Taponen", nationality: "Finnish", points: 0 },
+    { pos: 28, name: "Nicolás Pino", nationality: "Chilean", points: 0 }
 ].map(d => ({ ...d, team: F2_TEAM_NAMES[d.teamId] }));
 
 // Класиране на отборите
@@ -93,14 +83,12 @@ const F2_TEAMS = [
     { pos: 11, teamId: "aix",            points: 38 }
 ].map(t => ({ ...t, name: F2_TEAM_NAMES[t.teamId] }));
 
-// Календар 2026 (14 кръга). F2 уикендите следват стандартния формат:
-// петък = тренировки + квалификация, събота = спринт, неделя = състезание (feature race).
-// circuitId съвпада с F1 circuitId, за да се преизползват съществуващите писти/часови зони.
+// Официални уикенди и резултати за 2026 г.
 const F2_CALENDAR = [
     { round: 1,  name: "Австралия",       circuitName: "Albert Park Circuit",             locality: "Мелбърн",   country: "Australia",   circuitId: "albert_park",   sprintDate: "2026-03-07", featureDate: "2026-03-08" },
     { round: 2,  name: "Маями",           circuitName: "Miami International Autodrome",   locality: "Маями",     country: "USA",          circuitId: "miami",         sprintDate: "2026-05-02", featureDate: "2026-05-03" },
     { round: 3,  name: "Канада",          circuitName: "Circuit Gilles Villeneuve",        locality: "Монреал",   country: "Canada",       circuitId: "villeneuve",    sprintDate: "2026-05-23", featureDate: "2026-05-24" },
-    { round: 4,  name: "Монако",          circuitName: "Circuit de Monaco",                locality: "Монако",    country: "Monaco",       circuitId: "monaco",        sprintDate: "2026-06-06", featureDate: "2026-06-07" },
+    { round: 4,  name: "Монако",          circuitName: "Circuit de Monaco",                locality: "Монако",    country: "Monaco",       circuitId: "monaco",        weekendStart: "2026-06-04", sprintDate: "2026-06-06", featureDate: "2026-06-07" },
     { round: 5,  name: "Испания",         circuitName: "Circuit de Barcelona-Catalunya",   locality: "Монтмело",  country: "Spain",        circuitId: "catalunya",     sprintDate: "2026-06-13", featureDate: "2026-06-14" },
     { round: 6,  name: "Австрия",         circuitName: "Red Bull Ring",                    locality: "Шпилберг",  country: "Austria",      circuitId: "red_bull_ring", sprintDate: "2026-06-27", featureDate: "2026-06-28" },
     { round: 7,  name: "Великобритания",  circuitName: "Silverstone Circuit",              locality: "Силвърстоун", country: "UK",         circuitId: "silverstone",   sprintDate: "2026-07-04", featureDate: "2026-07-05" },
@@ -108,7 +96,22 @@ const F2_CALENDAR = [
     { round: 9,  name: "Унгария",         circuitName: "Hungaroring",                      locality: "Мойород",   country: "Hungary",      circuitId: "hungaroring",   sprintDate: "2026-07-25", featureDate: "2026-07-26" },
     { round: 10, name: "Италия",          circuitName: "Monza Circuit",                    locality: "Монца",     country: "Italy",        circuitId: "monza",         sprintDate: "2026-09-05", featureDate: "2026-09-06" },
     { round: 11, name: "Мадрид",          circuitName: "Madring",                          locality: "Мадрид",    country: "Spain",        circuitId: "madring",       sprintDate: "2026-09-12", featureDate: "2026-09-13" },
-    { round: 12, name: "Азербайджан",     circuitName: "Baku City Circuit",                locality: "Баку",      country: "Azerbaijan",   circuitId: "baku",          sprintDate: "2026-09-25", featureDate: "2026-09-26" },
+    { round: 12, name: "Азербайджан",     circuitName: "Baku City Circuit",                locality: "Баку",      country: "Azerbaijan",   circuitId: "baku",          weekendStart: "2026-09-24", sprintDate: "2026-09-25", extraFeatureDate: "2026-09-25", featureDate: "2026-09-26" },
     { round: 13, name: "Катар",           circuitName: "Lusail International Circuit",     locality: "Лусаил",    country: "Qatar",        circuitId: "losail",        sprintDate: "2026-11-28", featureDate: "2026-11-29" },
     { round: 14, name: "Абу Даби",        circuitName: "Yas Marina Circuit",               locality: "Абу Даби",  country: "UAE",          circuitId: "yas_marina",    sprintDate: "2026-12-05", featureDate: "2026-12-06" }
-];
+].map((round, index) => ({ ...round, resultsUrl: "https://www.fiaformula2.com" + [
+    "/en/racing/2026/melbourne",
+    "/en/racing/2026/miami-gardens",
+    "/en/racing/2026/montreal",
+    "/en/racing/2026/monte-carlo",
+    "/en/racing/2026/barcelona",
+    "/en/racing/2026/spielberg",
+    "/en/racing/2026/silverstone",
+    "/en/racing/2026/spa-francorchamps",
+    "/en/racing/2026/budapest",
+    "/en/racing/2026/monza",
+    "/en/racing/2026/madrid",
+    "/en/racing/2026/baku",
+    "/en/racing/2026/lusail",
+    "/en/racing/2026/yas-marina",
+][index] }));

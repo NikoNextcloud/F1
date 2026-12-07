@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>F1 Live Hub 2026</title>
+    <title>F1 Live Hub 2027</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Titillium+Web:ital,wght@0,300;0,400;0,600;0,700;0,900;1,600;1,700;1,900&family=JetBrains+Mono:wght@400;500;700;800&display=swap" rel="stylesheet">
@@ -12,6 +12,9 @@
     <script src="images_data.js"></script>
     <script src="tracks.js"></script>
     <script src="f2-data.js"></script>
+    <script src="f1-2026.js"></script>
+    <script src="season-2027.js"></script>
+    <script src="f2-2027-standings.js"></script>
     <style>
         :root {
             color-scheme: dark;
@@ -379,8 +382,11 @@
 
                 <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm">
                     <div class="surface-strong rounded-[8px] p-3">
-                        <span class="block text-[10px] text-gray-500 uppercase font-black">Сезон</span>
-                        <span id="season-label" class="font-black text-white">2026</span>
+                        <label for="season-select" class="block text-[10px] text-gray-500 uppercase font-black">Сезон</label>
+                        <select id="season-select" class="w-full font-black text-white bg-transparent" onchange="switchSeason(this.value)">
+                            <option value="2027">2027</option>
+                            <option value="2026">2026 · Архив</option>
+                        </select>
                     </div>
                     <div class="surface-strong rounded-[8px] p-3">
                         <span class="block text-[10px] text-gray-500 uppercase font-black">Обновено</span>
@@ -415,7 +421,7 @@
                             <h3 class="text-lg font-black tracking-wide text-white">Класиране на пилотите</h3>
                             <p id="standings-desc" class="text-xs text-gray-500">Данните идват от Jolpica/Ergast API и се презареждат автоматично.</p>
                         </div>
-                        <button onclick="refreshLiveData(true)" id="refresh-btn" class="rounded-[7px] border border-white/10 bg-white/5 px-3 py-2 text-xs font-black text-white hover:border-red-500/50 hover:bg-red-500/10 transition">Обнови</button>
+                        <button onclick="refreshLiveData()" id="refresh-btn" class="rounded-[7px] border border-white/10 bg-white/5 px-3 py-2 text-xs font-black text-white hover:border-red-500/50 hover:bg-red-500/10 transition">Обнови</button>
                     </div>
                     <div class="overflow-x-auto surface rounded-[8px]">
                         <table class="w-full text-left border-collapse min-w-[820px]">
@@ -465,6 +471,7 @@
                     <span class="px-2.5 py-1 rounded-[6px] bg-blue-950/60 text-blue-300 border border-blue-800/60">ПРЕДСТОИ</span>
                 </div>
             </div>
+            <p id="season-calendar-source" class="text-xs text-gray-400"></p>
             <div id="calendar-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5"></div>
         </section>
 
@@ -495,7 +502,7 @@
     </main>
 
     <script>
-        const API_BASE = "https://api.jolpi.ca/ergast/f1/current";
+        const API_BASE = "https://api.jolpi.ca/ergast/f1";
         const REFRESH_MS = 5 * 60 * 1000;
 
         const constructorTheme = {
@@ -534,6 +541,9 @@
             shanghai: "Asia/Shanghai",
             suzuka: "Asia/Tokyo",
             bahrain: "Asia/Bahrain",
+            jeddah: "Asia/Riyadh",
+            portimao: "Europe/Lisbon",
+            istanbul: "Europe/Istanbul",
             miami: "America/New_York",
             villeneuve: "America/Toronto",
             monaco: "Europe/Monaco",
@@ -575,7 +585,11 @@
             Mexico: "mx",
             Monaco: "mc",
             Netherlands: "nl",
+            Portugal: "pt",
             Qatar: "qa",
+            "Saudi Arabia": "sa",
+            Türkiye: "tr",
+            Turkey: "tr",
             Singapore: "sg",
             Spain: "es",
             UAE: "ae",
@@ -583,32 +597,37 @@
             USA: "us"
         };
 
-        const fallbackDrivers = [
-            { pos: 1, name: "Kimi Antonelli", nationality: "Italian", team: "Mercedes", constructorId: "mercedes", wins: 3, points: 142 },
-            { pos: 2, name: "Lewis Hamilton", nationality: "British", team: "Ferrari", constructorId: "ferrari", wins: 2, points: 125 },
-            { pos: 3, name: "Max Verstappen", nationality: "Dutch", team: "Red Bull", constructorId: "red_bull", wins: 2, points: 118 },
-            { pos: 4, name: "Lando Norris", nationality: "British", team: "McLaren", constructorId: "mclaren", wins: 1, points: 110 },
-            { pos: 5, name: "Charles Leclerc", nationality: "Monegasque", team: "Ferrari", constructorId: "ferrari", wins: 1, points: 98 }
-        ];
-
-        const fallbackConstructors = [
-            { pos: 1, name: "Mercedes", constructorId: "mercedes", wins: 3, points: 135 },
-            { pos: 2, name: "Ferrari", constructorId: "ferrari", wins: 0, points: 90 },
-            { pos: 3, name: "McLaren", constructorId: "mclaren", wins: 0, points: 46 }
-        ];
-
+        const CURRENT_SEASON = "2027";
+        const initialSeason = new URLSearchParams(location.search).get("season") === "2026" ? "2026" : CURRENT_SEASON;
         let state = {
             activeSeries: "f1",
-            drivers: fallbackDrivers,
-            constructors: fallbackConstructors,
-            races: [],
-            winners: {},
-            season: "2026",
-            isFallback: true
+            season: initialSeason
         };
+        let liveF1 = { drivers: [], constructors: [], races: SEASON_2027.f1Calendar, winners: {} };
+        let refreshInProgress = false;
+
+        function f1Data() {
+            return state.season === CURRENT_SEASON ? liveF1 : F1_ARCHIVE_2026;
+        }
+
+        function f2Data() {
+            return state.season === CURRENT_SEASON ? F2_STANDINGS_2027 : {
+                drivers: F2_DRIVERS, teams: F2_TEAMS, lastUpdated: F2_META.lastUpdated
+            };
+        }
+
+        function escapeHtml(value = "") {
+            const entities = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+            return String(value ?? "").replace(/[&<>"']/g, character => entities[character]);
+        }
+
+        function emptyStandings(colspan) {
+            return `<tr><td colspan="${colspan}" class="p-4 text-gray-400">Очакваме първото официално класиране за ${state.season} г.</td></tr>`;
+        }
 
         function normalizeConstructorId(id) {
-            return String(id || "").replaceAll("-", "_").toLowerCase();
+            const normalized = String(id || "").replaceAll("-", "_").toLowerCase();
+            return ({ racing_bulls: "rb", redbull: "red_bull", haas_f1_team: "haas" })[normalized] || normalized;
         }
 
         function themeFor(id) {
@@ -629,9 +648,9 @@
                 .replace(/\s+/g, "-");
             const localPhoto = localDriverPhotos[slug];
             const photo = localPhoto || (typeof driverPhotos !== "undefined" ? driverPhotos[slug] : null);
-            if (photo) return `<img src="${photo}" alt="${name}" class="${sizeClass} ${localPhoto ? "object-contain" : "object-cover object-top"} rounded-[6px] bg-[#0d111a]">`;
+            if (photo) return `<img src="${photo}" alt="${escapeHtml(name)}" class="${sizeClass} ${localPhoto ? "object-contain" : "object-cover object-top"} rounded-[6px] bg-[#0d111a]">`;
             const initials = name.split(" ").map(part => part[0]).join("").slice(0, 2).toUpperCase();
-            return `<div class="${sizeClass} rounded-[6px] bg-white/8 flex items-center justify-center text-[10px] font-black text-gray-300">${initials}</div>`;
+            return `<div class="${sizeClass} rounded-[6px] bg-white/8 flex items-center justify-center text-[10px] font-black text-gray-300">${escapeHtml(initials)}</div>`;
         }
 
         function nationalityLabel(nationality) {
@@ -643,8 +662,7 @@
         }
 
         function raceDateTime(race) {
-            const time = race.time || "00:00:00Z";
-            return new Date(`${race.date}T${time}`);
+            return new Date(race.time ? `${race.date}T${race.time}` : `${race.date}T23:59:59`);
         }
 
         function generatedTrackLayout(seedText) {
@@ -675,6 +693,7 @@
 
         function trackLayoutHtml(trackSlug, circuitId) {
             if (typeof trackLayouts !== "undefined" && trackLayouts[trackSlug]) return trackLayouts[trackSlug];
+            if (state.season === CURRENT_SEASON) return '<span class="text-xs text-gray-500">Няма схема на пистата</span>';
             return generatedTrackLayout(circuitId || trackSlug);
         }
 
@@ -683,12 +702,16 @@
                 .map(key => race[key]?.date)
                 .filter(Boolean)
                 .sort();
-            return new Date(`${sessionDates[0] || race.date}T00:00:00`);
+            return new Date(`${sessionDates[0] || race.weekendStart || race.date}T00:00:00`);
         }
 
         function formatDateRange(race) {
             const start = raceWeekendStart(race);
             const end = new Date(`${race.date}T00:00:00`);
+            return formatWeekendRange(start, end);
+        }
+
+        function formatWeekendRange(start, end) {
             const sameMonth = start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear();
             if (sameMonth) {
                 return `${start.toLocaleDateString("bg-BG", { day: "numeric" })} - ${end.toLocaleDateString("bg-BG", { day: "numeric", month: "long" })}`;
@@ -698,15 +721,14 @@
 
         function isRaceWeek(race) {
             const now = new Date();
-            const start = new Date(raceDateTime(race));
-            start.setDate(start.getDate() - 3);
+            const start = raceWeekendStart(race);
             const end = new Date(raceDateTime(race));
             end.setDate(end.getDate() + 1);
             return now >= start && now <= end;
         }
 
         async function fetchJson(url) {
-            const response = await fetch(url, { cache: "no-store" });
+            const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(15000) });
             if (!response.ok) throw new Error(`API error ${response.status}`);
             return response.json();
         }
@@ -715,7 +737,7 @@
             const previousRound = Number(currentRound || 0) - 1;
             if (previousRound < 1) return {};
             try {
-                const previousJson = await fetchJson(`https://api.jolpi.ca/ergast/f1/${season}/${previousRound}/driverstandings.json`);
+                const previousJson = await fetchJson(`https://api.jolpi.ca/ergast/f1/${season}/${previousRound}/driverstandings.json?limit=100`);
                 const previousStandings = previousJson.MRData.StandingsTable.StandingsLists[0]?.DriverStandings || [];
                 return Object.fromEntries(previousStandings.map(item => [
                     item.Driver?.driverId || driverName(item.Driver),
@@ -736,76 +758,82 @@
             };
         }
 
-        async function refreshLiveData(manual = false) {
-            setConnection("Свързване", "text-amber-300");
-            if (manual) showLoadingRows();
+        async function refreshLiveData() {
+            if (state.season !== CURRENT_SEASON || refreshInProgress) return;
+            refreshInProgress = true;
 
+            const api = `${API_BASE}/${CURRENT_SEASON}`;
             try {
-                const [driversJson, constructorsJson, racesJson, resultsJson] = await Promise.all([
-                    fetchJson(`${API_BASE}/driverstandings.json`),
-                    fetchJson(`${API_BASE}/constructorstandings.json`),
-                    fetchJson(`${API_BASE}.json`),
-                    fetchJson(`${API_BASE}/results/1.json`)
+                const [drivers, teams, calendar, results] = await Promise.allSettled([
+                    fetchJson(`${api}/driverstandings.json?limit=100`),
+                    fetchJson(`${api}/constructorstandings.json?limit=100`),
+                    fetchJson(`${api}.json?limit=100`),
+                    fetchJson(`${api}/results/1.json?limit=100`)
                 ]);
-
-                const driverStandings = driversJson.MRData.StandingsTable.StandingsLists[0]?.DriverStandings || [];
-                const constructorStandings = constructorsJson.MRData.StandingsTable.StandingsLists[0]?.ConstructorStandings || [];
-                const races = racesJson.MRData.RaceTable.Races || [];
-                const currentRound = driversJson.MRData.StandingsTable.round || driversJson.MRData.StandingsTable.StandingsLists[0]?.round || "0";
-                const season = racesJson.MRData.RaceTable.season || driversJson.MRData.StandingsTable.season || "2026";
-                const previousDriverPositions = await fetchPreviousDriverPositions(season, currentRound);
-                const resultRaces = resultsJson.MRData.RaceTable.Races || [];
-                const winners = Object.fromEntries(resultRaces.map(race => {
-                    const winner = race.Results?.[0]?.Driver;
-                    return [String(race.round), winner ? driverName(winner) : ""];
-                }).filter(([, winner]) => winner));
-
-                state = {
-                    drivers: driverStandings.map(item => ({
+                const standings = result => {
+                    const table = result.value?.MRData?.StandingsTable;
+                    return table?.season === CURRENT_SEASON ? table.StandingsLists[0] : null;
+                };
+                const raceTable = result => {
+                    const table = result.value?.MRData?.RaceTable;
+                    return table?.season === CURRENT_SEASON ? table.Races : [];
+                };
+                const driverList = standings(drivers);
+                const teamList = standings(teams);
+                const previous = await fetchPreviousDriverPositions(CURRENT_SEASON, driverList?.round);
+                if (driverList?.DriverStandings.length) {
+                    liveF1.drivers = driverList.DriverStandings.map(item => ({
                         pos: Number(item.position),
                         name: driverName(item.Driver),
-                        nationality: item.Driver?.nationality || "",
+                        nationality: item.Driver.nationality,
                         team: item.Constructors?.[0]?.name || "F1 Team",
                         constructorId: item.Constructors?.[0]?.constructorId || "",
-                        wins: Number(item.wins || 0),
-                        points: Number(item.points || 0),
-                        trend: driverTrend(Number(item.position), previousDriverPositions[item.Driver?.driverId || driverName(item.Driver)])
-                    })),
-                    constructors: constructorStandings.map(item => ({
+                        wins: Number(item.wins),
+                        points: Number(item.points),
+                        trend: driverTrend(Number(item.position), previous[item.Driver.driverId])
+                    }));
+                }
+                if (teamList?.ConstructorStandings.length) {
+                    liveF1.constructors = teamList.ConstructorStandings.map(item => ({
                         pos: Number(item.position),
                         name: item.Constructor.name,
                         constructorId: item.Constructor.constructorId,
-                        wins: Number(item.wins || 0),
-                        points: Number(item.points || 0)
-                    })),
-                    races,
-                    winners,
-                    season,
-                    isFallback: false
-                };
+                        wins: Number(item.wins),
+                        points: Number(item.points)
+                    }));
+                }
 
-                setConnection("Онлайн", "text-emerald-300");
+                const apiRaces = raceTable(calendar);
+                if (apiRaces.length) {
+                    const byRound = new Map(apiRaces.map(race => [String(race.round), race]));
+                    liveF1.races = SEASON_2027.f1Calendar.map(race => {
+                        const published = byRound.get(race.round);
+                        return published ? { ...race, ...published, Circuit: race.Circuit } : race;
+                    });
+                }
+                const resultRaces = raceTable(results);
+                if (resultRaces.length) {
+                    liveF1.winners = Object.fromEntries(resultRaces
+                        .filter(race => race.Results?.[0]?.Driver)
+                        .map(race => [String(race.round), driverName(race.Results[0].Driver)]));
+                }
+
+                liveF1.hasLiveData = Boolean(liveF1.drivers.length || liveF1.constructors.length || Object.keys(liveF1.winners).length || liveF1.races.some(race => race.time));
+                if ([drivers, teams, calendar, results].some(result => result.status === "fulfilled")) {
+                    liveF1.checkedAt = new Date();
+                }
             } catch (error) {
-                console.warn(error);
-                state.isFallback = true;
-                setConnection("Fallback данни", "text-amber-300");
+                console.warn("F1 data refresh failed", error);
+            } finally {
+                refreshInProgress = false;
+                if (state.season === CURRENT_SEASON && state.activeSeries === "f1") renderAll();
             }
-
-            document.getElementById("season-label").textContent = state.season;
-            document.getElementById("updated-label").textContent = new Date().toLocaleTimeString("bg-BG", { hour: "2-digit", minute: "2-digit" });
-            updateTagTime();
-            renderAll();
         }
 
         function setConnection(text, className) {
             const label = document.getElementById("connection-label");
             label.className = `font-black ${className}`;
             label.textContent = text;
-        }
-
-        function showLoadingRows() {
-            document.getElementById("drivers-table").innerHTML = Array.from({ length: 6 }, () => `<tr><td colspan="7" class="p-3"><div class="h-8 rounded-[6px] skeleton"></div></td></tr>`).join("");
-            document.getElementById("constructors-table").innerHTML = Array.from({ length: 4 }, () => `<tr><td colspan="3" class="p-3"><div class="h-8 rounded-[6px] skeleton"></div></td></tr>`).join("");
         }
 
         function trendHtml(trend = { direction: "same", delta: 0 }) {
@@ -819,7 +847,7 @@
         }
 
         function renderStandings() {
-            document.getElementById("drivers-table").innerHTML = state.drivers.map((driver, i) => {
+            document.getElementById("drivers-table").innerHTML = f1Data().drivers.map((driver, i) => {
                 const theme = themeFor(driver.constructorId);
                 const topTenClass = driver.pos <= 10 ? "driver-row-top10" : "";
                 const podiumClass = driver.pos <= 3 ? `pos-${driver.pos}` : "";
@@ -830,23 +858,23 @@
                         <td class="py-3 px-4 font-bold text-gray-100">
                             <div class="flex items-center gap-2.5">
                                 ${driverAvatarHtml(driver.name, "w-8 h-10")}
-                                <span>${driver.name}</span>
+                                <span>${escapeHtml(driver.name)}</span>
                             </div>
                         </td>
                         <td class="py-3 px-4 text-gray-300 text-xs font-bold">${nationalityLabel(driver.nationality)}</td>
                         <td class="py-3 px-4 text-gray-400 text-xs">
                             <span class="inline-flex items-center gap-2">
                                 <span class="w-2.5 h-2.5 rounded-sm" style="background-color:${theme.color}"></span>
-                                ${driver.team}
+                                ${escapeHtml(driver.team || "—")}
                             </span>
                         </td>
                         <td class="py-3 px-4 text-center font-mono text-gray-400">${driver.wins}</td>
                         <td class="py-3 px-4 text-right font-black text-red-400 font-mono"><span class="count-up" data-target="${driver.points}">${driver.points}</span></td>
                     </tr>
                 `;
-            }).join("");
+            }).join("") || emptyStandings(7);
 
-            document.getElementById("constructors-table").innerHTML = state.constructors.map((team, i) => {
+            document.getElementById("constructors-table").innerHTML = f1Data().constructors.map((team, i) => {
                 const theme = themeFor(team.constructorId);
                 const logo = typeof teamLogos !== "undefined" ? teamLogos[theme.slug] : null;
                 return `
@@ -854,14 +882,14 @@
                         <td class="py-3 px-4 text-center font-mono font-black text-white">${team.pos}</td>
                         <td class="py-3 px-4 font-bold text-gray-100">
                             <div class="flex items-center gap-2">
-                                ${logo ? `<img src="${logo}" alt="${team.name}" class="w-6 h-6 object-contain">` : `<span class="w-2.5 h-2.5 rounded-sm" style="background-color:${theme.color}"></span>`}
-                                <span class="truncate max-w-[170px]">${team.name}</span>
+                                ${logo ? `<img src="${logo}" alt="${escapeHtml(team.name)}" class="w-6 h-6 object-contain">` : `<span class="w-2.5 h-2.5 rounded-sm" style="background-color:${theme.color}"></span>`}
+                                <span class="truncate max-w-[170px]">${escapeHtml(team.name)}</span>
                             </div>
                         </td>
                         <td class="py-3 px-4 text-right font-black font-mono" style="color:${theme.bright || theme.color};"><span class="count-up" data-target="${team.points}">${team.points}</span></td>
                     </tr>
                 `;
-            }).join("");
+            }).join("") || emptyStandings(3);
 
             animateCounters();
         }
@@ -884,7 +912,7 @@
         }
 
         function renderCalendar() {
-            const races = state.races.length ? state.races : [];
+            const races = f1Data().races.length ? f1Data().races : [];
             const grid = document.getElementById("calendar-grid");
 
             if (!races.length) {
@@ -897,10 +925,10 @@
             grid.innerHTML = races.map(race => {
                 const date = raceDateTime(race);
                 const now = new Date();
-                const past = date < now && !isRaceWeek(race);
-                const current = isRaceWeek(race);
-                const isNext = nextRace && String(race.round) === String(nextRace.round);
-                const winner = state.winners?.[String(race.round)];
+                const past = state.season !== CURRENT_SEASON || (date < now && !isRaceWeek(race));
+                const current = state.season === CURRENT_SEASON && isRaceWeek(race);
+                const isNext = state.season === CURRENT_SEASON && nextRace && String(race.round) === String(nextRace.round);
+                const winner = f1Data().winners?.[String(race.round)];
                 const circuitId = race.Circuit?.circuitId || "";
                 const trackSlug = circuitSlugMap[circuitId] || circuitId;
                 const country = race.Circuit?.Location?.country || "";
@@ -938,6 +966,7 @@
                             </div>
                         </div>
                         ${winnerHtml}
+                        ${race.sprintWeekend ? '<p class="mt-2 text-xs font-bold text-amber-300">Спринт уикенд</p>' : ''}
                         <div class="relative z-10 mt-4 grid grid-cols-2 gap-3 text-[11px] font-mono text-gray-400">
                             <div>
                                 <span class="block text-[9px] uppercase font-black text-gray-600">Локация</span>
@@ -961,32 +990,33 @@
             }
             const date = raceDateTime(race);
             document.getElementById("next-race-title").textContent = formatRaceName(race.raceName);
-            document.getElementById("next-race-meta").textContent = `${race.Circuit.circuitName} | ${date.toLocaleString("bg-BG", { dateStyle: "medium", timeStyle: "short" })}`;
+            document.getElementById("next-race-meta").textContent = `${race.Circuit.circuitName} | ${race.time ? date.toLocaleString("bg-BG", { dateStyle: "medium", timeStyle: "short" }) : formatDateRange(race)}`;
             updateTagTime(race);
         }
 
         function updateTagTime(race = null) {
             const now = new Date();
-            const nextRace = race || (state.races || []).find(item => raceDateTime(item) >= now);
-            const circuitId = nextRace?.Circuit?.circuitId;
-            const trackZone = circuitTimeZones[circuitId] || "Europe/Sofia";
+            const circuitId = race?.Circuit?.circuitId || (state.activeSeries === "f2"
+                ? currentF2Round()?.circuitId
+                : currentF1Weekend()?.Circuit?.circuitId);
+            const trackZone = circuitTimeZones[circuitId];
 
             document.getElementById("my-time-label").textContent = now.toLocaleTimeString("bg-BG", {
                 hour: "2-digit",
                 minute: "2-digit"
             });
 
-            document.getElementById("track-time-label").textContent = now.toLocaleTimeString("bg-BG", {
+            document.getElementById("track-time-label").textContent = trackZone ? now.toLocaleTimeString("bg-BG", {
                 hour: "2-digit",
                 minute: "2-digit",
                 timeZone: trackZone
-            });
+            }) : "—";
         }
 
         function renderTeams() {
             const byConstructor = new Map();
 
-            state.constructors.forEach(team => {
+            f1Data().constructors.forEach(team => {
                 const theme = themeFor(team.constructorId);
                 byConstructor.set(normalizeConstructorId(team.constructorId), {
                     ...team,
@@ -995,13 +1025,23 @@
                 });
             });
 
-            state.drivers.forEach(driver => {
+            if (state.season === CURRENT_SEASON) {
+                SEASON_2027.f1Teams.forEach(team => {
+                    const id = normalizeConstructorId(team.constructorId);
+                    const ranked = byConstructor.get(id);
+                    byConstructor.set(id, { ...team, ...ranked, theme: themeFor(id), drivers: [...team.drivers] });
+                });
+            }
+
+            f1Data().drivers.forEach(driver => {
                 const id = normalizeConstructorId(driver.constructorId);
                 if (!byConstructor.has(id)) {
                     const theme = themeFor(id);
-                    byConstructor.set(id, { pos: 99, name: driver.team, constructorId: id, points: 0, wins: 0, theme, drivers: [] });
+                    byConstructor.set(id, { name: driver.team, constructorId: id, theme, drivers: [] });
                 }
-                byConstructor.get(id).drivers.push(driver);
+                const team = byConstructor.get(id);
+                const surname = name => name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(" ").at(-1);
+                if (!team.drivers.some(entry => surname(entry.name) === surname(driver.name))) team.drivers.push(driver);
             });
 
             document.getElementById("teams-grid").innerHTML = [...byConstructor.values()].sort((a, b) => a.pos - b.pos).map(team => {
@@ -1013,25 +1053,25 @@
                         <span class="shine"></span>
                         <div class="relative z-10 flex items-start justify-between gap-4">
                             <div class="min-w-0">
-                                <h4 class="text-2xl sm:text-3xl font-black text-white truncate drop-shadow-sm">${team.name}</h4>
+                                <h4 class="text-2xl sm:text-3xl font-black text-white truncate drop-shadow-sm">${escapeHtml(team.name)}</h4>
                                 <div class="mt-3 flex flex-wrap gap-2.5">
                                     ${team.drivers.map(driver => `
                                         <div class="flex items-center gap-1.5 min-w-0">
                                             ${driverAvatarHtml(driver.name, "w-6 h-6 shrink-0")}
-                                            <span class="text-xs font-black text-white truncate drop-shadow">${driver.name}</span>
+                                            <span class="text-xs font-black text-white truncate drop-shadow">${escapeHtml(driver.name)}</span>
                                         </div>
                                     `).join("")}
                                 </div>
                             </div>
-                            ${logo ? `<div class="w-12 h-12 sm:w-14 sm:h-14 shrink-0 rounded-full bg-black/28 border border-white/12 flex items-center justify-center shadow-lg"><img src="${logo}" alt="${team.name}" class="w-8 h-8 sm:w-9 sm:h-9 object-contain"></div>` : ""}
+                            ${logo ? `<div class="w-12 h-12 sm:w-14 sm:h-14 shrink-0 rounded-full bg-black/28 border border-white/12 flex items-center justify-center shadow-lg"><img src="${logo}" alt="${escapeHtml(team.name)}" class="w-8 h-8 sm:w-9 sm:h-9 object-contain"></div>` : ""}
                         </div>
 
                         <div class="relative z-10 mt-6 flex-1 flex items-end">
-                            ${car ? `<img src="${car}" alt="${team.name}" class="team-car w-[126%] sm:w-[118%] max-w-none object-contain -ml-6 sm:-ml-10">` : `<span class="text-6xl font-black text-white/10">${team.name}</span>`}
+                            ${car ? `<img src="${car}" alt="${escapeHtml(team.name)}" class="team-car w-[126%] sm:w-[118%] max-w-none object-contain -ml-6 sm:-ml-10">` : `<span class="text-6xl font-black text-white/10">${escapeHtml(team.name)}</span>`}
                         </div>
 
                         <div class="absolute right-4 bottom-3 z-10 rounded-[6px] bg-black/22 border border-white/10 px-2.5 py-1 text-[11px] font-black text-white/90">
-                            #${team.pos} · ${team.points} PTS
+                            ${team.pos ? `#${team.pos} · ${team.points} PTS` : "Очаква класиране"}
                         </div>
                     </article>
                 `;
@@ -1060,13 +1100,13 @@
             const sessions = [];
             ["FirstPractice", "SecondPractice", "ThirdPractice", "SprintQualifying", "Sprint", "Qualifying"].forEach(key => {
                 const s = race[key];
-                if (s?.date) {
-                    const start = new Date(`${s.date}T${s.time || "00:00:00Z"}`);
+                if (s?.date && s.time) {
+                    const start = new Date(`${s.date}T${s.time}`);
                     sessions.push({ key, label: F1_SESSION_LABELS[key], start, end: new Date(start.getTime() + F1_SESSION_DURATIONS[key] * 60000) });
                 }
             });
             const raceStart = raceDateTime(race);
-            sessions.push({ key: "Race", label: F1_SESSION_LABELS.Race, start: raceStart, end: new Date(raceStart.getTime() + 120 * 60000) });
+            if (race.time) sessions.push({ key: "Race", label: F1_SESSION_LABELS.Race, start: raceStart, end: new Date(raceStart.getTime() + 120 * 60000) });
             return sessions.sort((a, b) => a.start - b.start);
         }
 
@@ -1079,41 +1119,27 @@
         }
 
         function currentF1Weekend() {
-            const races = state.races || [];
+            const races = f1Data().races || [];
             if (!races.length) return null;
             const now = new Date();
             return races.find(isRaceWeek) || races.find(r => raceDateTime(r) >= now) || races[races.length - 1];
         }
 
-        // ================= F2 статус (на ниво ден — виж бележките в f2-data.js) =================
         function f2RoundsSorted() {
-            return [...F2_CALENDAR].sort((a, b) => new Date(a.sprintDate) - new Date(b.sprintDate));
+            return state.season === CURRENT_SEASON ? SEASON_2027.f2Calendar : F2_CALENDAR;
         }
 
-        function f2SessionsForRound(round) {
-            const dayStart = d => { const s = new Date(d); s.setHours(0, 0, 0, 0); return s; };
-            const dayEnd = d => { const e = new Date(d); e.setHours(23, 59, 59, 999); return e; };
-            const sprint = new Date(`${round.sprintDate}T00:00:00`);
-            const feature = new Date(`${round.featureDate}T00:00:00`);
-            const practice = new Date(sprint);
-            practice.setDate(practice.getDate() - 1);
-            return [
-                { key: "Practice", label: "Тренировки + Квалификация", start: dayStart(practice), end: dayEnd(practice) },
-                { key: "Sprint", label: "Спринт състезание", start: dayStart(sprint), end: dayEnd(sprint) },
-                { key: "Feature", label: "Състезание (Feature Race)", start: dayStart(feature), end: dayEnd(feature) }
-            ];
+        function f2Weekend(round) {
+            const end = new Date(`${round.weekendEnd || round.featureDate}T23:59:59`);
+            const start = new Date(`${round.weekendStart || round.sprintDate}T00:00:00`);
+            if (!round.weekendStart) start.setDate(start.getDate() - 1);
+            return { start, end };
         }
 
         function currentF2Round() {
             const rounds = f2RoundsSorted();
-            if (!rounds.length) return null;
             const now = new Date();
-            const active = rounds.find(r => {
-                const sessions = f2SessionsForRound(r);
-                return now >= sessions[0].start && now <= sessions[sessions.length - 1].end;
-            });
-            if (active) return active;
-            return rounds.find(r => new Date(`${r.sprintDate}T00:00:00`) >= now) || rounds[rounds.length - 1];
+            return rounds.find(round => f2Weekend(round).end >= now) || rounds[rounds.length - 1];
         }
 
         // ================= Помощни функции за форматиране =================
@@ -1139,21 +1165,46 @@
 
         function updateDataSourceLabel() {
             const label = document.getElementById("data-source-label");
-            if (!label) return;
-            label.textContent = state.activeSeries === "f1"
-                ? (state.isFallback ? "Локален резервен режим" : "Jolpica / Ergast API")
-                : `Класиране от FIA · ${F2_META.lastUpdated}`;
+            const archive = state.season !== CURRENT_SEASON;
+            const f1 = state.activeSeries === "f1";
+            const updated = f1
+                ? (archive ? "07.12.2026" : liveF1.checkedAt?.toLocaleTimeString("bg-BG", { hour: "2-digit", minute: "2-digit" }))
+                : f2Data().lastUpdated;
+            document.getElementById("updated-label").textContent = updated || "—";
+            if (archive) {
+                label.textContent = f1 ? "Архив · Jolpica" : "Архив · FIA Formula 2";
+                setConnection("Архив", "text-gray-300");
+            } else if (f1) {
+                label.textContent = liveF1.hasLiveData ? "Jolpica / Ergast API · FIA" : "Официален календар · FIA";
+                setConnection(liveF1.hasLiveData ? "Онлайн" : "Календар", liveF1.hasLiveData ? "text-emerald-300" : "text-amber-300");
+            } else {
+                label.textContent = f2Data().lastUpdated ? "Класиране · FIA Formula 2" : "Официален календар · FIA Formula 2";
+                setConnection(f2Data().lastUpdated ? "Обновено" : "Календар", f2Data().lastUpdated ? "text-emerald-300" : "text-sky-300");
+            }
         }
 
         function updateSessionStatus() {
             const pill = document.getElementById("session-status-pill");
             const detail = document.getElementById("session-detail-line");
             if (!pill || !detail) return;
+            if (state.season !== CURRENT_SEASON) {
+                pill.className = "session-pill idle";
+                pill.textContent = "Сезонът приключи";
+                detail.textContent = "";
+                return;
+            }
 
             if (state.activeSeries === "f1") {
                 const race = currentF1Weekend();
                 if (!race) { pill.className = "session-pill idle"; pill.textContent = "Няма данни"; detail.textContent = ""; return; }
-                const status = pickSessionStatus(f1SessionsForRace(race));
+                const sessions = f1SessionsForRace(race);
+                const status = pickSessionStatus(sessions);
+                if (!race.time && status.state === "idle") {
+                    pill.className = "session-pill upcoming";
+                    pill.textContent = "Календар";
+                    detail.textContent = "Часовете на сесиите ще се появят след публикуване.";
+                    return;
+                }
                 if (status.state === "live") {
                     pill.className = "session-pill live";
                     pill.innerHTML = `<span class="live-dot h-1.5 w-1.5 rounded-full bg-red-500"></span> На живо`;
@@ -1170,35 +1221,25 @@
             } else {
                 const round = currentF2Round();
                 if (!round) { pill.className = "session-pill idle"; pill.textContent = "Няма данни"; detail.textContent = ""; return; }
-                const status = pickSessionStatus(f2SessionsForRound(round));
-                if (status.state === "live") {
-                    pill.className = "session-pill live";
-                    pill.innerHTML = `<span class="live-dot h-1.5 w-1.5 rounded-full bg-red-500"></span> Ден на кръга`;
-                    detail.textContent = `${status.session.label} · Кръг ${round.round} · F2 ${round.name} (${round.circuitName})`;
-                } else if (status.state === "upcoming") {
-                    pill.className = "session-pill upcoming";
-                    pill.textContent = "Предстои";
-                    detail.textContent = `${status.session.label} · Кръг ${round.round} · F2 ${round.name} · старт след ${formatCountdown(status.session.start)}`;
-                } else {
-                    pill.className = "session-pill idle";
-                    pill.textContent = "Сезонът приключи";
-                    detail.textContent = "";
-                }
+                const { start, end } = f2Weekend(round);
+                const now = new Date();
+                pill.className = now <= end ? "session-pill upcoming" : "session-pill idle";
+                pill.textContent = now < start ? "Предстои" : now <= end ? "Уикенд на кръга" : "Сезонът приключи";
+                detail.textContent = now < start ? `Кръг ${round.round} · F2 ${round.name} · след ${formatCountdown(start)}` : "";
             }
         }
 
         function renderHero() {
             if (state.activeSeries === "f1") {
                 const now = new Date();
-                const races = state.races || [];
-                renderNextRace(races.find(r => raceDateTime(r) >= now) || races[races.length - 1] || null);
+                const races = f1Data().races || [];
+                renderNextRace((state.season === CURRENT_SEASON && races.find(r => raceDateTime(r) >= now)) || races[races.length - 1] || null);
             } else {
                 const round = currentF2Round();
                 if (round) {
-                    const sprintDate = new Date(`${round.sprintDate}T00:00:00`);
-                    const featureDate = new Date(`${round.featureDate}T00:00:00`);
+                    const dateRange = formatF2DateRange(round);
                     document.getElementById("next-race-title").textContent = `F2 · Кръг ${round.round} · ${round.name}`;
-                    document.getElementById("next-race-meta").textContent = `${round.circuitName} | ${sprintDate.toLocaleDateString("bg-BG", { day: "numeric", month: "long" })} – ${featureDate.toLocaleDateString("bg-BG", { day: "numeric", month: "long" })}`;
+                    document.getElementById("next-race-meta").textContent = `${round.circuitName} | ${dateRange}`;
                     updateTagTime({ Circuit: { circuitId: round.circuitId } });
                 } else {
                     document.getElementById("next-race-title").textContent = "Формула 2";
@@ -1212,34 +1253,34 @@
 
         // ================= F2 рендиране (Класиране / Календар / Отбори) =================
         function renderF2Standings() {
-            document.getElementById("drivers-table").innerHTML = [...F2_DRIVERS].sort((a, b) => a.pos - b.pos).map((driver, i) => {
+            document.getElementById("drivers-table").innerHTML = [...f2Data().drivers].sort((a, b) => a.pos - b.pos).map((driver, i) => {
                 const theme = f2TeamTheme[driver.teamId] || { color: "#8892a6" };
                 const topTenClass = driver.pos <= 10 ? "driver-row-top10" : "";
                 const podiumClass = driver.pos <= 3 ? `pos-${driver.pos}` : "";
                 return `
                     <tr class="driver-row row-anim ${topTenClass} ${podiumClass}" style="--team-main:${theme.color}; animation-delay:${Math.min(i, 14) * 35}ms;">
                         <td class="py-3 px-4 text-center"><span class="pos-num font-mono font-black text-base ${driver.pos <= 3 ? "" : "text-gray-500"}">${driver.pos}</span></td>
-                        <td class="py-3 px-2 text-center"><span class="trend-pill bg-white/5 text-gray-400 border border-white/10">#${driver.number}</span></td>
+                        <td class="py-3 px-2 text-center"><span class="trend-pill bg-white/5 text-gray-400 border border-white/10">${driver.number ? `#${driver.number}` : "—"}</span></td>
                         <td class="py-3 px-4 font-bold text-gray-100">
                             <div class="flex items-center gap-2.5">
                                 ${driverAvatarHtml(driver.name, "w-8 h-10")}
-                                <span>${driver.name}</span>
+                                <span>${escapeHtml(driver.name)}</span>
                             </div>
                         </td>
-                        <td class="py-3 px-4 text-gray-300 text-xs font-bold">${driver.nationality}</td>
+                        <td class="py-3 px-4 text-gray-300 text-xs font-bold">${escapeHtml(driver.nationality || "—")}</td>
                         <td class="py-3 px-4 text-gray-400 text-xs">
                             <span class="inline-flex items-center gap-2">
                                 <span class="w-2.5 h-2.5 rounded-sm" style="background-color:${theme.color}"></span>
-                                ${driver.team}
+                                ${escapeHtml(driver.team || "—")}
                             </span>
                         </td>
                         <td class="py-3 px-4 text-center font-mono text-gray-600">—</td>
                         <td class="py-3 px-4 text-right font-black text-red-400 font-mono"><span class="count-up" data-target="${driver.points}">${driver.points}</span></td>
                     </tr>
                 `;
-            }).join("");
+            }).join("") || emptyStandings(7);
 
-            document.getElementById("constructors-table").innerHTML = [...F2_TEAMS].sort((a, b) => a.pos - b.pos).map((team, i) => {
+            document.getElementById("constructors-table").innerHTML = [...f2Data().teams].sort((a, b) => a.pos - b.pos).map((team, i) => {
                 const theme = f2TeamTheme[team.teamId] || { color: "#8892a6" };
                 return `
                     <tr class="constructor-row row-anim" style="--team-main:${theme.color}; animation-delay:${Math.min(i, 14) * 40}ms;">
@@ -1247,15 +1288,24 @@
                         <td class="py-3 px-4 font-bold text-gray-100">
                             <div class="flex items-center gap-2">
                                 <span class="w-2.5 h-2.5 rounded-sm" style="background-color:${theme.color}"></span>
-                                <span class="truncate max-w-[170px]">${team.name}</span>
+                                <span class="truncate max-w-[170px]">${escapeHtml(team.name)}</span>
                             </div>
                         </td>
                         <td class="py-3 px-4 text-right font-black font-mono" style="color:${theme.bright || theme.color};"><span class="count-up" data-target="${team.points}">${team.points}</span></td>
                     </tr>
                 `;
-            }).join("");
+            }).join("") || emptyStandings(3);
 
             animateCounters();
+        }
+
+        function formatF2DateRange(round) {
+            const { start, end } = f2Weekend(round);
+            return formatWeekendRange(start, end);
+        }
+
+        function formatSessionDate(date) {
+            return new Date(`${date}T00:00:00`).toLocaleDateString("bg-BG", { day: "numeric", month: "short" });
         }
 
         function renderF2Calendar() {
@@ -1265,13 +1315,9 @@
             const activeRound = currentF2Round();
 
             grid.innerHTML = rounds.map(round => {
-                const sprintDate = new Date(`${round.sprintDate}T00:00:00`);
-                const featureDate = new Date(`${round.featureDate}T00:00:00`);
-                const practiceDate = new Date(sprintDate);
-                practiceDate.setDate(practiceDate.getDate() - 1);
-                const weekendEnd = new Date(featureDate.getTime() + 20 * 3600000);
-                const isCurrent = now >= practiceDate && now <= weekendEnd;
-                const past = weekendEnd < now;
+                const { start, end } = f2Weekend(round);
+                const isCurrent = state.season === CURRENT_SEASON && now >= start && now <= end;
+                const past = state.season !== CURRENT_SEASON || end < now;
                 const trackSlug = circuitSlugMap[round.circuitId] || round.circuitId;
                 const flagCode = countryFlags[round.country];
                 const flagHtml = flagCode
@@ -1283,13 +1329,8 @@
                         ? `<span class="text-[10px] bg-amber-950/60 text-amber-300 font-black px-2 py-0.5 rounded-[5px] border border-amber-800/70">ТАЗИ СЕДМИЦА</span>`
                         : `<span class="text-[10px] bg-blue-950/45 text-blue-300 font-black px-2 py-0.5 rounded-[5px] border border-blue-900/50">ПРЕДСТОИ</span>`;
                 const borderClass = isCurrent ? "border-amber-500/60 bg-amber-950/10" : "border-white/10";
-                const sameMonth = practiceDate.getMonth() === featureDate.getMonth();
-                const dateRange = sameMonth
-                    ? `${practiceDate.toLocaleDateString("bg-BG", { day: "numeric" })} - ${featureDate.toLocaleDateString("bg-BG", { day: "numeric", month: "long" })}`
-                    : `${practiceDate.toLocaleDateString("bg-BG", { day: "numeric", month: "short" })} - ${featureDate.toLocaleDateString("bg-BG", { day: "numeric", month: "short" })}`;
-
                 return `
-                    <article class="surface card-hover rounded-[8px] p-4 ${borderClass} ${activeRound && activeRound.round === round.round ? "next-race-card" : ""}">
+                    <article class="surface card-hover rounded-[8px] p-4 ${borderClass} ${!past && activeRound.round === round.round ? "next-race-card" : ""}">
                         <div class="relative z-10 flex justify-between items-center gap-2 mb-3">
                             <span class="inline-flex items-center rounded-full bg-sky-600 text-white px-2.5 py-1 text-[10px] font-black font-mono tracking-wider">КРЪГ ${round.round}</span>
                             ${badge}
@@ -1311,13 +1352,14 @@
                             </div>
                             <div class="text-right">
                                 <span class="block text-[9px] uppercase font-black text-gray-600">Дати</span>
-                                <span>${dateRange}</span>
+                                <span>${formatF2DateRange(round)}</span>
                             </div>
                         </div>
-                        <div class="relative z-10 mt-4 rounded-[7px] border border-white/10 bg-white/[0.03] px-3 py-2 text-[11px] font-mono text-gray-400 flex items-center justify-between gap-2">
-                            <span>Спринт: ${sprintDate.toLocaleDateString("bg-BG", { day: "numeric", month: "short" })}</span>
-                            <span>Feature: ${featureDate.toLocaleDateString("bg-BG", { day: "numeric", month: "short" })}</span>
-                        </div>
+                        ${round.sprintDate ? `<p class="mt-3 text-xs font-mono text-gray-400">
+                            Спринт: ${formatSessionDate(round.sprintDate)} · Feature: ${round.extraFeatureDate ? `${formatSessionDate(round.extraFeatureDate)}, ` : ""}${formatSessionDate(round.featureDate)}
+                        </p>` : ""}
+                        ${round.note ? `<p class="mt-3 text-xs text-amber-300">${round.note}</p>` : ""}
+                        ${round.resultsUrl ? `<a href="${round.resultsUrl}" target="_blank" rel="noopener" class="relative z-10 mt-3 inline-block text-xs font-bold text-sky-300 hover:underline">Официални резултати ↗</a>` : ""}
                     </article>
                 `;
             }).join("");
@@ -1325,11 +1367,15 @@
 
         function renderF2Teams() {
             const byTeam = new Map();
-            F2_TEAMS.forEach(t => byTeam.set(t.teamId, { ...t, drivers: [] }));
-            F2_DRIVERS.forEach(d => {
-                if (!byTeam.has(d.teamId)) byTeam.set(d.teamId, { teamId: d.teamId, name: d.team, points: 0, pos: 99, drivers: [] });
-                byTeam.get(d.teamId).drivers.push(d);
-            });
+            f2Data().teams.forEach(team => byTeam.set(team.teamId, { ...team, drivers: [] }));
+            if (state.season === CURRENT_SEASON) {
+                SEASON_2027.f2Teams.forEach(team => {
+                    const ranked = byTeam.get(team.teamId);
+                    byTeam.set(team.teamId, { ...team, ...ranked, drivers: team.drivers });
+                });
+            } else {
+                F2_DRIVERS.filter(driver => driver.teamId).forEach(driver => byTeam.get(driver.teamId)?.drivers.push(driver));
+            }
 
             document.getElementById("teams-grid").innerHTML = [...byTeam.values()].sort((a, b) => a.pos - b.pos).map(team => {
                 const theme = f2TeamTheme[team.teamId] || { color: "#8892a6", dark: "#29313f", bright: "#aeb7c7" };
@@ -1339,22 +1385,23 @@
                         <span class="shine"></span>
                         <div class="relative z-10 flex items-start justify-between gap-4">
                             <div class="min-w-0">
-                                <h4 class="text-2xl sm:text-3xl font-black text-white truncate drop-shadow-sm">${team.name}</h4>
+                                <h4 class="text-2xl sm:text-3xl font-black text-white truncate drop-shadow-sm">${escapeHtml(team.name)}</h4>
                                 <div class="mt-3 flex flex-wrap gap-2.5">
                                     ${team.drivers.map(driver => `
                                         <div class="flex items-center gap-1.5 min-w-0">
                                             ${driverAvatarHtml(driver.name, "w-6 h-6 shrink-0")}
-                                            <span class="text-xs font-black text-white truncate drop-shadow">#${driver.number} ${driver.name}</span>
+                                            <span class="text-xs font-black text-white truncate drop-shadow">${driver.number ? `#${driver.number} ` : ""}${escapeHtml(driver.name)}</span>
                                         </div>
                                     `).join("")}
+                                    ${state.season === CURRENT_SEASON && team.drivers.length < 2 ? '<span class="text-xs text-gray-300">Вторият пилот предстои да бъде обявен</span>' : ""}
                                 </div>
                             </div>
                         </div>
                         <div class="relative z-10 mt-6 flex-1 flex items-end">
-                            <span class="text-6xl font-black text-white/10">${team.name}</span>
+                            <span class="text-6xl font-black text-white/10">${escapeHtml(team.name)}</span>
                         </div>
                         <div class="absolute right-4 bottom-3 z-10 rounded-[6px] bg-black/22 border border-white/10 px-2.5 py-1 text-[11px] font-black text-white/90">
-                            #${team.pos} · ${team.points} PTS
+                            ${team.pos ? `#${team.pos} · ${team.points} PTS` : "Очаква класиране"}
                         </div>
                     </article>
                 `;
@@ -1370,30 +1417,50 @@
             const refreshBtn = document.getElementById("refresh-btn");
             const feedBadge = document.getElementById("feed-type-badge");
 
-            if (series === "f2") {
+            const archive = state.season !== CURRENT_SEASON;
+            if (series === "f2" || archive) {
                 liveBtn.classList.add("hidden");
                 tabBar.classList.remove("grid-cols-4");
                 tabBar.classList.add("grid-cols-3");
                 if (!document.getElementById("tab-live").classList.contains("hidden")) switchTab("standings");
-                document.getElementById("standings-desc").textContent = `Автоматична проверка на класирането на всеки 6 часа (${F2_META.source}).`;
-                document.getElementById("teams-desc").textContent = "Съставите и номерата на болидите за сезон 2026.";
-                document.getElementById("th-trend").textContent = "№";
-                refreshBtn.classList.add("hidden");
-                feedBadge.innerHTML = "FIA класиране";
-                feedBadge.className = "inline-flex items-center gap-2 rounded-[6px] border border-sky-500/35 bg-sky-500/10 px-2.5 py-1 text-sky-300";
             } else {
                 liveBtn.classList.remove("hidden");
                 tabBar.classList.remove("grid-cols-3");
                 tabBar.classList.add("grid-cols-4");
-                document.getElementById("standings-desc").textContent = "Данните идват от Jolpica/Ergast API и се презареждат автоматично.";
-                document.getElementById("teams-desc").textContent = "Съставите се събират от live класирането и се комбинират с наличните изображения в проекта.";
-                document.getElementById("th-trend").textContent = "Движ.";
-                refreshBtn.classList.remove("hidden");
-                feedBadge.innerHTML = `<span class="live-dot h-2 w-2 rounded-full bg-red-500"></span> Live данни`;
-                feedBadge.className = "inline-flex items-center gap-2 rounded-[6px] border border-red-500/35 bg-red-500/10 px-2.5 py-1 text-red-300";
             }
 
+            document.getElementById("standings-desc").textContent = archive
+                ? "Крайно класиране за сезон 2026."
+                : series === "f1" ? "Автоматично обновяване от Jolpica / Ergast API." : "Проверка на класирането от FIA на всеки 6 часа.";
+            document.getElementById("teams-desc").textContent = archive
+                ? "Пилоти и отбори за сезон 2026."
+                : "Официално обявени пилоти и отбори за сезон 2027.";
+            document.getElementById("th-trend").textContent = series === "f2" ? "№" : "Движ.";
+            refreshBtn.classList.toggle("hidden", archive || series === "f2");
+            feedBadge.textContent = archive ? "Архив" : series === "f1" ? "Jolpica / FIA" : "FIA Formula 2";
+            feedBadge.className = series === "f2"
+                ? "inline-flex items-center gap-2 rounded-[6px] border border-sky-500/35 bg-sky-500/10 px-2.5 py-1 text-sky-300"
+                : "inline-flex items-center gap-2 rounded-[6px] border border-red-500/35 bg-red-500/10 px-2.5 py-1 text-red-300";
+            const calendarDesc = document.getElementById("season-calendar-source");
+            calendarDesc.innerHTML = archive
+                ? (series === "f1" ? '<a href="https://www.formula1.com/en/results/2026/races" target="_blank" rel="noopener" class="hover:underline">Официални резултати за 2026 ↗</a>' : 'Официалните резултати са достъпни във всеки кръг.')
+                : series === "f1"
+                    ? '<a href="https://www.formula1.com/en/racing/2027" target="_blank" rel="noopener" class="hover:underline">Официален календар ↗</a> · Предсезонни тестове: Бахрейн, 24–27 февруари'
+                    : '<a href="https://www.fiaformula2.com/en/latest/article/fia-formula-2-championship-announce-2027-season-calendar.4wnKwYRPord5JXNqtqUefN" target="_blank" rel="noopener" class="hover:underline">Официален календар ↗</a>';
             renderAll();
+        }
+
+        function switchSeason(season, updateUrl = true) {
+            state.season = season === "2026" ? "2026" : CURRENT_SEASON;
+            document.title = `F1 Live Hub ${state.season}`;
+            document.getElementById("season-select").value = state.season;
+            if (updateUrl && /https?:/.test(location.protocol)) {
+                const url = new URL(location.href);
+                url.searchParams.set("season", state.season);
+                history.replaceState(null, "", url);
+            }
+            switchSeries(state.activeSeries);
+            refreshLiveData();
         }
 
         function renderAll() {
@@ -1410,6 +1477,7 @@
         }
 
         function switchTab(tabId) {
+            if (tabId !== "live") document.getElementById("live-hls-player")?.pause();
             document.querySelectorAll(".tab-content").forEach(el => el.classList.add("hidden"));
             document.getElementById(`tab-${tabId}`).classList.remove("hidden");
             document.querySelectorAll(".tab-btn").forEach(btn => btn.classList.remove("active"));
@@ -1452,13 +1520,12 @@
         }
 
         window.addEventListener("load", () => {
-            showLoadingRows();
-            refreshLiveData();
+            switchSeason(initialSeason, false);
             setInterval(refreshLiveData, REFRESH_MS);
             updateTagTime();
             setInterval(updateTagTime, 30000);
             setInterval(updateSessionStatus, 30000);
-            setupLivePlayer();
+            document.getElementById("btn-live").addEventListener("click", setupLivePlayer, { once: true });
         });
     </script>
 </body>
